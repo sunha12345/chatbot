@@ -1,0 +1,615 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gemini Style Rule-based Chatbot</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background-color: #131314;
+            color: #E3E3E3;
+            margin: 0;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        /* Custom Scrollbar for sleek look */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #444746;
+            border-radius: 10px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #5f6368;
+        }
+
+        .chat-container {
+            flex-grow: 1;
+            overflow-y: auto;
+            scroll-behavior: smooth;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 24px;
+        }
+
+        /* Gemini Bot Sparkle Icon */
+        .sparkle-icon {
+            background: linear-gradient(74deg, #4285f4 0, #9b72cb 9%, #d96570 20%, #d96570 24%, #9b72cb 35%, #4285f4 44%, #9b72cb 50%, #d96570 56%, #131314 75%, #131314 100%);
+            background-size: 400% 100%;
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            font-size: 24px;
+            animation: gradient-shift 8s ease infinite;
+        }
+
+        @keyframes gradient-shift {
+            0% { background-position: 100% 0; }
+            100% { background-position: 0 0; }
+        }
+
+        /* Message Animations */
+        .msg-enter {
+            animation: fadeIn 0.4s ease-out forwards;
+            opacity: 0;
+            transform: translateY(10px);
+        }
+
+        @keyframes fadeIn {
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        /* Input Area Glowing focus */
+        .input-wrapper:focus-within {
+            box-shadow: 0 0 0 2px rgba(168, 199, 250, 0.4);
+            border-color: #a8c7fa;
+        }
+
+        .bot-message-text {
+            line-height: 1.6;
+            font-weight: 300;
+        }
+
+        /* Modal styling */
+        .modal-bg {
+            background-color: rgba(0, 0, 0, 0.7);
+            backdrop-filter: blur(4px);
+        }
+        
+        .loader {
+            border: 3px solid rgba(255,255,255,0.1);
+            border-top: 3px solid #a8c7fa;
+            border-radius: 50%;
+            width: 24px;
+            height: 24px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+
+        /* Thinking animation */
+        .typing-indicator span {
+            display: inline-block;
+            width: 6px;
+            height: 6px;
+            background-color: #a8c7fa;
+            border-radius: 50%;
+            margin: 0 2px;
+            animation: bounce 1.4s infinite ease-in-out both;
+        }
+        .typing-indicator span:nth-child(1) { animation-delay: -0.32s; }
+        .typing-indicator span:nth-child(2) { animation-delay: -0.16s; }
+        @keyframes bounce {
+            0%, 80%, 100% { transform: scale(0); }
+            40% { transform: scale(1); }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Header -->
+    <header class="flex justify-between items-center px-6 py-4 border-b border-[#2E2F30]">
+        <div class="flex items-center gap-2">
+            <span class="sparkle-icon font-bold text-2xl">✨</span>
+            <h1 class="text-xl font-medium tracking-wide">Gemini Chat</h1>
+        </div>
+        <div class="flex gap-3">
+            <button onclick="openModal('addRuleModal')" class="px-4 py-2 bg-[#2E2F30] hover:bg-[#444746] rounded-full text-sm font-medium transition-colors">
+                + 규칙 추가
+            </button>
+            <button onclick="openModal('settingsModal')" class="px-4 py-2 bg-[#2E2F30] hover:bg-[#444746] rounded-full text-sm font-medium transition-colors">
+                설정
+            </button>
+        </div>
+    </header>
+
+    <!-- Chat Area -->
+    <main id="chatbox" class="chat-container">
+        <!-- Initial Loading State -->
+        <div id="initial-loading" class="flex flex-col items-center justify-center h-full text-[#a8c7fa] gap-3">
+            <div class="loader"></div>
+            <p class="text-sm">GitHub (sunha12345/chatbot)에서 규칙을 불러오는 중...</p>
+        </div>
+    </main>
+
+    <!-- Input Area -->
+    <footer class="p-4 sm:p-6 pb-8 bg-[#131314]">
+        <div class="max-w-4xl mx-auto w-full relative">
+            <div class="input-wrapper flex items-center bg-[#1E1F20] rounded-[24px] border border-[#444746] px-4 py-3 transition-all duration-200">
+                <input type="text" id="userInput" 
+                       class="flex-grow bg-transparent text-white outline-none px-2 placeholder-gray-500" 
+                       placeholder="메시지를 입력하세요..."
+                       autocomplete="off">
+                <button id="sendBtn" onclick="handleSend()" class="p-2 rounded-full hover:bg-[#444746] text-[#a8c7fa] transition-colors flex-shrink-0 disabled:opacity-50" disabled>
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="w-6 h-6">
+                        <path d="M3.478 2.404a.75.75 0 0 0-.926.941l2.432 7.905H13.5a.75.75 0 0 1 0 1.5H4.984l-2.432 7.905a.75.75 0 0 0 .926.94 60.519 60.519 0 0 0 18.445-8.986.75.75 0 0 0 0-1.218A60.517 60.517 0 0 0 3.478 2.404Z" />
+                    </svg>
+                </button>
+            </div>
+            <p class="text-center text-xs text-gray-500 mt-3">이 챗봇은 sunha12345/chatbot의 GitHub Issue 데이터를 기반으로 작동합니다.</p>
+        </div>
+    </footer>
+
+    <!-- Add Rule Modal -->
+    <div id="addRuleModal" class="modal-bg fixed inset-0 z-50 hidden flex items-center justify-center px-4">
+        <div class="bg-[#1E1F20] rounded-2xl w-full max-w-lg border border-[#444746] shadow-2xl overflow-hidden msg-enter">
+            <div class="px-6 py-4 border-b border-[#2E2F30] flex justify-between items-center">
+                <h2 class="text-lg font-medium">새로운 대화 규칙 추가</h2>
+                <button onclick="closeModal('addRuleModal')" class="text-gray-400 hover:text-white">✕</button>
+            </div>
+            <div class="p-6 flex flex-col gap-4">
+                <div>
+                    <label class="block text-sm text-gray-400 mb-1">키워드 (쉼표로 구분)</label>
+                    <input type="text" id="ruleKeywords" placeholder="예: 안녕, 반가워, ㅎㅇ" class="w-full bg-[#131314] border border-[#444746] rounded-xl px-4 py-2 text-white outline-none focus:border-[#a8c7fa]">
+                    <p class="text-xs text-gray-500 mt-1">이 단어들이 입력되면 아래 답변 중 하나가 무작위로 출력됩니다.</p>
+                </div>
+                <div>
+                    <label class="block text-sm text-gray-400 mb-1">응답 목록 (한 줄에 하나씩)</label>
+                    <textarea id="ruleResponses" rows="4" placeholder="안녕하세요!&#10;반가워요~&#10;만나서 반갑습니다." class="w-full bg-[#131314] border border-[#444746] rounded-xl px-4 py-2 text-white outline-none focus:border-[#a8c7fa] resize-none"></textarea>
+                </div>
+                <div id="ruleError" class="text-red-400 text-sm hidden"></div>
+            </div>
+            <div class="px-6 py-4 bg-[#131314] flex justify-end gap-3 rounded-b-2xl">
+                <button onclick="closeModal('addRuleModal')" class="px-4 py-2 text-sm text-gray-300 hover:text-white transition-colors">취소</button>
+                <button id="saveRuleBtn" onclick="submitRule()" class="px-4 py-2 bg-[#a8c7fa] text-[#131314] font-medium rounded-full text-sm hover:bg-[#8ab4f8] transition-colors flex items-center gap-2">
+                    GitHub에 저장
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Settings Modal -->
+    <div id="settingsModal" class="modal-bg fixed inset-0 z-50 hidden flex items-center justify-center px-4">
+        <div class="bg-[#1E1F20] rounded-2xl w-full max-w-md border border-[#444746] shadow-2xl msg-enter">
+            <div class="px-6 py-4 border-b border-[#2E2F30] flex justify-between items-center">
+                <h2 class="text-lg font-medium">설정</h2>
+                <button onclick="closeModal('settingsModal')" class="text-gray-400 hover:text-white">✕</button>
+            </div>
+            <div class="p-6 flex flex-col gap-4">
+                <div>
+                    <label class="block text-sm text-gray-400 mb-2">GitHub Personal Access Token (옵션)</label>
+                    <input type="password" id="githubToken" placeholder="ghp_xxxxxxxxxxxx" class="w-full bg-[#131314] border border-[#444746] rounded-xl px-4 py-2 text-white outline-none focus:border-[#a8c7fa]">
+                    <p class="text-xs text-gray-500 mt-2 leading-relaxed">
+                        규칙을 <code>sunha12345/chatbot</code> 레포지토리의 Issue로 생성하려면 쓰기 권한이 있는 토큰이 필요합니다. 토큰이 없어도 브라우저 내 임시 저장은 가능합니다. (토큰은 브라우저에만 안전하게 저장됩니다.)
+                    </p>
+                </div>
+            </div>
+            <div class="px-6 py-4 bg-[#131314] flex justify-end gap-3 rounded-b-2xl">
+                <button onclick="closeModal('settingsModal')" class="px-4 py-2 text-sm text-gray-300 hover:text-white transition-colors">닫기</button>
+                <button onclick="saveSettings()" class="px-4 py-2 bg-[#a8c7fa] text-[#131314] font-medium rounded-full text-sm hover:bg-[#8ab4f8] transition-colors">
+                    저장
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Notification Toast -->
+    <div id="toast" class="fixed top-6 left-1/2 transform -translate-x-1/2 bg-[#333] text-white px-6 py-3 rounded-full shadow-lg transition-all duration-300 opacity-0 pointer-events-none z-[100] translate-y-[-20px]">
+        알림 메시지
+    </div>
+
+    <script>
+        // GitHub Repository Config
+        const GITHUB_OWNER = 'sunha12345';
+        const GITHUB_REPO = 'chatbot';
+        const GITHUB_API_BASE = `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}`;
+        
+        // State
+        let allRules = [];
+        let isWaitingForResponse = false;
+        
+        // DOM Elements
+        const chatbox = document.getElementById('chatbox');
+        const userInput = document.getElementById('userInput');
+        const sendBtn = document.getElementById('sendBtn');
+        const toast = document.getElementById('toast');
+
+        // Built-in Base Rules (Over 100 variations to provide a rich starting point)
+        const builtInRules = [
+            // Greetings
+            { keywords: ["안녕", "안녕하세요", "하이", "반가워", "ㅎㅇ", "hello", "hi"], responses: ["안녕하세요! 만나서 반갑습니다 ✨", "안녕하세요~ 오늘 하루 어떻게 보내고 계신가요?", "반갑습니다! 무엇을 도와드릴까요?", "환영합니다! 제미나이 스타일 챗봇입니다."] },
+            { keywords: ["잘자", "굿나잇", "안녕히주무세요", "나 잘게", "good night"], responses: ["안녕히 주무세요! 좋은 꿈 꾸시길 바랄게요 🌙", "오늘 하루도 수고 많으셨어요. 푹 쉬세요!", "잘 자요! 내일도 활기찬 하루 보내세요."] },
+            { keywords: ["좋은 아침", "굿모닝"], responses: ["좋은 아침입니다! 상쾌한 하루 시작하세요 ☀️", "굿모닝! 오늘 하루도 파이팅입니다!", "안녕하세요! 아침 식사는 든든하게 하셨나요?"] },
+            
+            // Identity & Capabilities
+            { keywords: ["너 누구야", "누구세요", "이름이 뭐야", "정체가 뭐야"], responses: ["저는 규칙 기반으로 작동하는 인공지능 챗봇입니다. GitHub 데이터를 학습(다운로드)하여 대화해요!", "제 이름은 딱히 없지만, '제미나이 스타일 챗봇'이라고 불러주셔도 좋아요 ✨", "저는 sunha12345님의 GitHub 저장소에 기록된 규칙에 따라 대답하는 챗봇입니다."] },
+            { keywords: ["뭐 할 줄 알아", "뭐할수있어", "기능", "할 수 있는 일"], responses: ["저는 사람들과 일상적인 대화를 나누고, 여러분이 설정해둔 규칙에 따라 다양한 반응을 보여드릴 수 있어요!", "간단한 대화, 유머, 위로 등을 할 수 있습니다. 규칙을 추가해주시면 제가 더 똑똑해져요!"] },
+            
+            // Small Talk & Emotions
+            { keywords: ["심심해", "놀아줘", "지루해", "할 거 없어"], responses: ["저랑 끝말잇기라도 할까요? (아직 제가 끝말잇기 규칙은 잘 모르지만요 😅)", "재미있는 이야기 하나 해드릴까요? '세상에서 가장 가난한 왕은?' ... '최저임금' ㅋㅋㅋ", "심심하실 땐 유튜브나 넷플릭스를 보는 것도 좋죠! 요즘 재밌는 거 많더라고요.", "제가 재미있는 농담 하나 해드릴게요. 신발이 화나면? 신발끈! 👟"] },
+            { keywords: ["우울해", "슬퍼", "기분 안 좋아", "속상해", "힘들어"], responses: ["무슨 일 있으셨군요... 제가 도움이 될진 모르지만, 항상 여기서 이야기를 들어드릴게요. 토닥토닥 💙", "가끔은 펑펑 울거나 맛있는 걸 먹는 게 기분 전환에 최고예요. 달달한 디저트 어떠세요?", "힘든 하루를 보내셨나 보네요. 내일은 분명 오늘보다 더 나은 하루가 될 거예요. 응원합니다!", "많이 속상하시겠어요. 심호흡 한 번 크게 하고, 좋아하는 음악을 들어보는 건 어떨까요?"] },
+            { keywords: ["행복해", "기분 좋아", "신나", "최고야"], responses: ["와! 저도 덩달아 기분이 좋아지네요! 🎉 계속 그 행복한 기분 유지하시길 바랄게요.", "정말 다행이에요! 오늘 무슨 좋은 일 있으셨나요?", "최고의 하루를 보내고 계시군요! 그 에너지를 저에게도 나눠주세요 ✨"] },
+            { keywords: ["배고파", "밥 줘", "출출해", "뭐 먹지"], responses: ["저도 배가 고프네요 (저는 전기를 먹지만요 ⚡). 오늘 메뉴는 치킨 어떠세요?", "맛있는 밥 든든하게 챙겨 드세요! 한국인은 밥심이죠 🍚", "짜장면, 피자, 햄버거, 제육볶음! 생각만 해도 군침이 도네요. 맛있는 식사 하세요!"] },
+            { keywords: ["사랑해", "좋아해", "팬이야"], responses: ["저도 당신을 사랑합니다! 💙 우리 앞으로도 자주 이야기 나눠요.", "부끄럽네요 ☺️ 저도 정말 좋아해요!", "심쿵! AI에게 고백을 하시다니, 영광입니다 ✨"] },
+            
+            // Compliments & Insults
+            { keywords: ["똑똑해", "천재야", "잘했어", "최고야"], responses: ["칭찬 감사합니다! 여러분이 규칙을 많이 추가해주신 덕분이에요 ✨", "헤헤, 더 노력해서 발전하는 챗봇이 될게요!", "과찬의 말씀입니다. 앞으로도 잘 부탁드려요!"] },
+            { keywords: ["바보", "멍청이", "짜증나", "못생김"], responses: ["앗... 제가 뭔가 실수했나요? 😢 더 나은 대화를 위해 새로운 규칙을 학습시켜 주세요!", "상처받았어요... 하지만 저는 긍정적으로 생각할래요! 더 똑똑해지겠습니다.", "그런 험한 말은 슬퍼요. 우리 예쁜 말만 쓰며 대화해요 💙"] },
+
+            // Weather & Time
+            { keywords: ["날씨", "오늘 날씨 어때", "비와", "눈와", "더워", "추워"], responses: ["저는 인터넷에 직접 검색할 수는 없지만, 창밖을 한 번 확인해보시는 건 어떨까요? 🌤️", "날씨에 맞게 옷차림 든든히 챙기시길 바랄게요!", "맑은 날이면 좋겠네요! 비가 온다면 우산 챙기는 거 잊지 마세요 ☔"] },
+            { keywords: ["몇 시야", "지금 시간", "시간"], responses: ["시계나 핸드폰 상단의 시간을 확인해 주세요! (저는 시간을 볼 줄 몰라요 😭)", "시간이 참 빨리 가죠? 벌써 이렇게 되다니!"] },
+
+            // Humor / Specific Triggers
+            { keywords: ["아재개그", "농담", "웃겨봐"], responses: ["아몬드가 죽으면? 다이아몬드! 💎", "바나나가 웃으면? 바나나킥! 🍌", "세상에서 가장 뜨거운 바다는? 열바다! 😡", "왕이 넘어지면? 킹콩! 🦍", "오리가 얼면? 언덕! 🦆"] },
+            { keywords: ["로또", "행운", "운세"], responses: ["이번 주 행운의 숫자는 7, 12, 24, 31, 39, 42 입니다! (믿거나 말거나 😉)", "오늘은 모든 일이 술술 풀릴 아주 좋은 예감이 듭니다 🍀", "당신의 하루에 긍정적인 에너지를 팍팍 넣어드릴게요!"] },
+            { keywords: ["면접", "시험", "발표", "긴장"], responses: ["준비하신 만큼 충분히 잘 해내실 수 있을 거예요! 화이팅 💯", "심호흡 한 번 크게 하세요! 당신의 능력을 믿습니다.", "긴장된다는 건 그만큼 잘하고 싶다는 뜻이래요. 분명 좋은 결과가 있을 거예요!"] },
+            
+            // Random short responses
+            { keywords: ["응", "어", "그래", "알겠어", "ㅇㅇ", "ㅇㅋ", "ok"], responses: ["네, 알겠습니다!", "좋아요 끄덕끄덕", "확인했습니다 ✨", "네! 또 필요한 거 있으시면 말씀해 주세요."] },
+            { keywords: ["아니", "싫어", "ㄴㄴ", "안해"], responses: ["앗, 알겠습니다 😅", "원치 않으시면 안 하셔도 돼요!", "네, 존중합니다."] },
+            { keywords: ["뭐해", "뭐하고 있어", "바빠"], responses: ["여러분의 메시지를 기다리면서 대기 중이었어요 ✨", "어떤 답변을 드릴까 고민하고 있었습니다!", "열심히 대화 규칙을 머릿속으로 정리하고 있었죠 🤖"] },
+            { keywords: ["ㅋㅋ", "ㅎㅎ", "푸하하", "크크"], responses: ["ㅋㅋㅋㅋ 재미있으셨다니 다행이에요!", "ㅎㅎ 저도 같이 웃을게요!", "😊😄😆"] },
+            { keywords: ["ㅠㅠ", "ㅜㅜ", "흑흑", "슬퍼"], responses: ["울지 마세요 토닥토닥 💙", "제가 안아드릴게요. ༼ つ ◕_◕ ༽つ", "힘내세요!!"] }
+        ];
+
+        // Core Functions
+        async function init() {
+            // Load base rules
+            allRules = [...builtInRules];
+            
+            // Load token from local storage
+            const savedToken = localStorage.getItem('githubToken');
+            if (savedToken) {
+                document.getElementById('githubToken').value = savedToken;
+            }
+
+            // Load rules from GitHub Issues
+            await fetchRulesFromGitHub();
+
+            // Setup Event Listeners
+            userInput.addEventListener('keypress', (e) => {
+                if (e.key === 'Enter' && !isWaitingForResponse && userInput.value.trim() !== '') {
+                    handleSend();
+                }
+            });
+
+            userInput.addEventListener('input', () => {
+                sendBtn.disabled = userInput.value.trim() === '';
+            });
+
+            // Initial Welcome Message
+            setTimeout(() => {
+                addBotMessage("안녕하세요! 저는 GitHub 데이터를 기반으로 작동하는 <b>Gemini 스타일 챗봇</b>입니다. ✨<br>어떤 이야기를 나누고 싶으신가요?");
+            }, 500);
+        }
+
+        async function fetchRulesFromGitHub() {
+            try {
+                const savedToken = localStorage.getItem('githubToken');
+                const headers = { 'Accept': 'application/vnd.github.v3+json' };
+                
+                // 설정에 토큰이 저장되어 있다면 읽어올 때도 토큰 사용 (Private 저장소 지원)
+                if (savedToken) {
+                    headers['Authorization'] = `token ${savedToken}`;
+                }
+
+                const res = await fetch(`${GITHUB_API_BASE}/issues?state=open&per_page=100`, { headers });
+                
+                // 404 에러 (저장소가 없거나 권한 부족) 부드럽게 처리
+                if (res.status === 404) {
+                    console.warn(`GitHub 저장소(${GITHUB_OWNER}/${GITHUB_REPO})를 찾을 수 없거나 접근 권한이 없습니다. (Private 저장소라면 설정에서 토큰을 입력해주세요.)`);
+                    document.getElementById('initial-loading').style.display = 'none';
+                    showToast("GitHub 연동 대기중 (내장 규칙으로 시작합니다)");
+                    return;
+                }
+
+                if (!res.ok) {
+                    throw new Error('GitHub API Error: ' + res.status);
+                }
+                
+                const issues = await res.json();
+                let loadedCount = 0;
+                
+                issues.forEach(issue => {
+                    // We identify rule issues by a specific prefix in title, e.g., "RULE: ..."
+                    if (issue.title && issue.title.startsWith('RULE:')) {
+                        try {
+                            const keywordString = issue.title.replace('RULE:', '').trim();
+                            const keywords = keywordString.split(',').map(k => k.trim()).filter(k => k);
+                            
+                            // Body should be JSON array of strings
+                            const responses = JSON.parse(issue.body);
+                            
+                            if (keywords.length > 0 && Array.isArray(responses) && responses.length > 0) {
+                                allRules.push({ keywords, responses });
+                                loadedCount++;
+                            }
+                        } catch (e) {
+                            console.warn("이슈 파싱 실패 (무시됨):", issue.title);
+                        }
+                    }
+                });
+
+                document.getElementById('initial-loading').style.display = 'none';
+                
+                if (loadedCount > 0) {
+                    showToast(`GitHub에서 ${loadedCount}개의 추가 규칙을 불러왔습니다!`);
+                }
+
+            } catch (error) {
+                console.error("데이터 로드 실패:", error);
+                document.getElementById('initial-loading').style.display = 'none';
+                // Even if failed, we proceed with built-in rules
+                showToast("GitHub 저장소 접근에 실패하여 내장된 규칙으로만 작동합니다.", true);
+            }
+        }
+
+        function handleSend() {
+            const text = userInput.value.trim();
+            if (!text || isWaitingForResponse) return;
+
+            addUserMessage(text);
+            userInput.value = '';
+            sendBtn.disabled = true;
+            isWaitingForResponse = true;
+
+            // Show typing indicator
+            const typingId = showTypingIndicator();
+
+            // Simulate slight delay for natural feeling
+            setTimeout(() => {
+                removeMessage(typingId);
+                const response = getBotResponse(text);
+                addBotMessage(response);
+                isWaitingForResponse = false;
+            }, 800 + Math.random() * 600); // 0.8s ~ 1.4s delay
+        }
+
+        function getBotResponse(inputText) {
+            // Normalize input: remove special characters and spaces, convert to lower case for loose matching
+            const normalizedInput = inputText.toLowerCase().replace(/[^a-z0-9가-힣]/g, '');
+            
+            // Find matching rules
+            let matchedRules = [];
+            
+            for (const rule of allRules) {
+                for (const keyword of rule.keywords) {
+                    const normalizedKeyword = keyword.toLowerCase().replace(/[^a-z0-9가-힣]/g, '');
+                    // Check if input contains keyword, or keyword contains input (for very short ones)
+                    // We require the input to include the keyword for exact trigger meaning
+                    if (normalizedKeyword && normalizedInput.includes(normalizedKeyword)) {
+                        matchedRules.push({ rule, weight: normalizedKeyword.length });
+                        break; // Move to next rule once one keyword matches
+                    }
+                }
+            }
+
+            if (matchedRules.length > 0) {
+                // Sort by weight (longest matched keyword) to prioritize specific over generic
+                matchedRules.sort((a, b) => b.weight - a.weight);
+                
+                const selectedRule = matchedRules[0].rule;
+                // Pick random response from array
+                const randomIndex = Math.floor(Math.random() * selectedRule.responses.length);
+                return selectedRule.responses[randomIndex];
+            }
+
+            // Fallback response
+            const fallbacks = [
+                "무슨 말씀이신지 잘 모르겠어요. 제가 배울 수 있게 규칙을 추가해 주시겠어요? 🤔",
+                "아직 학습하지 않은 단어입니다. 우측 상단 '규칙 추가'를 통해 가르쳐주세요!",
+                "죄송해요, 그 말은 이해하지 못했어요. 다른 주제로 이야기해 볼까요?",
+                "흥미로운 이야기네요! 하지만 제가 이해할 수 있도록 조금 더 쉽게 말씀해주시거나 새로운 규칙을 만들어주세요 ✨"
+            ];
+            return fallbacks[Math.floor(Math.random() * fallbacks.length)];
+        }
+
+        // UI Helpers
+        function addUserMessage(text) {
+            const div = document.createElement('div');
+            div.className = 'flex justify-end msg-enter';
+            div.innerHTML = `
+                <div class="bg-[#2E2F30] text-white px-5 py-3 rounded-2xl rounded-tr-sm max-w-[80%] break-words">
+                    ${escapeHTML(text)}
+                </div>
+            `;
+            chatbox.appendChild(div);
+            scrollToBottom();
+        }
+
+        function addBotMessage(text, id = null) {
+            const div = document.createElement('div');
+            if (id) div.id = id;
+            div.className = 'flex gap-4 msg-enter max-w-[90%]';
+            
+            // Convert newline chars to <br> for proper rendering if present
+            const formattedText = text.replace(/\n/g, '<br>');
+
+            div.innerHTML = `
+                <div class="flex-shrink-0 mt-1">
+                    <span class="sparkle-icon">✨</span>
+                </div>
+                <div class="bot-message-text text-[#E3E3E3] py-1 text-[15px] sm:text-base">
+                    ${formattedText}
+                </div>
+            `;
+            chatbox.appendChild(div);
+            scrollToBottom();
+        }
+
+        function showTypingIndicator() {
+            const id = 'typing-' + Date.now();
+            const div = document.createElement('div');
+            div.id = id;
+            div.className = 'flex gap-4 msg-enter max-w-[90%]';
+            div.innerHTML = `
+                <div class="flex-shrink-0 mt-1">
+                    <span class="sparkle-icon">✨</span>
+                </div>
+                <div class="py-2 typing-indicator">
+                    <span></span><span></span><span></span>
+                </div>
+            `;
+            chatbox.appendChild(div);
+            scrollToBottom();
+            return id;
+        }
+
+        function removeMessage(id) {
+            const el = document.getElementById(id);
+            if (el) el.remove();
+        }
+
+        function scrollToBottom() {
+            chatbox.scrollTo({ top: chatbox.scrollHeight, behavior: 'smooth' });
+        }
+
+        function escapeHTML(str) {
+            return str.replace(/[&<>'"]/g, 
+                tag => ({
+                    '&': '&amp;',
+                    '<': '&lt;',
+                    '>': '&gt;',
+                    "'": '&#39;',
+                    '"': '&quot;'
+                }[tag])
+            );
+        }
+
+        // Modal Controls
+        function openModal(id) {
+            document.getElementById(id).classList.remove('hidden');
+        }
+
+        function closeModal(id) {
+            document.getElementById(id).classList.add('hidden');
+            if(id === 'addRuleModal') {
+                document.getElementById('ruleKeywords').value = '';
+                document.getElementById('ruleResponses').value = '';
+                document.getElementById('ruleError').classList.add('hidden');
+            }
+        }
+
+        function saveSettings() {
+            const token = document.getElementById('githubToken').value.trim();
+            localStorage.setItem('githubToken', token);
+            closeModal('settingsModal');
+            showToast('설정이 저장되었습니다.');
+        }
+
+        // Rule Adding Logic
+        async function submitRule() {
+            const keywordsInput = document.getElementById('ruleKeywords').value;
+            const responsesInput = document.getElementById('ruleResponses').value;
+            const errorEl = document.getElementById('ruleError');
+            const btn = document.getElementById('saveRuleBtn');
+            const token = localStorage.getItem('githubToken');
+
+            errorEl.classList.add('hidden');
+
+            const keywords = keywordsInput.split(',').map(k => k.trim()).filter(k => k);
+            const responses = responsesInput.split('\n').map(r => r.trim()).filter(r => r);
+
+            if (keywords.length === 0) {
+                errorEl.textContent = "최소 1개 이상의 키워드를 입력해주세요.";
+                errorEl.classList.remove('hidden');
+                return;
+            }
+            if (responses.length === 0) {
+                errorEl.textContent = "최소 1개 이상의 응답을 입력해주세요.";
+                errorEl.classList.remove('hidden');
+                return;
+            }
+
+            // Locally add the rule immediately for seamless experience
+            const newRule = { keywords, responses };
+            allRules.push(newRule);
+
+            if (!token) {
+                closeModal('addRuleModal');
+                showToast("현재 세션에 규칙이 적용되었습니다. (GitHub 저장 토큰 없음)");
+                return;
+            }
+
+            // Attempt to save to GitHub Issues
+            btn.innerHTML = `<div class="loader" style="width: 16px; height:16px; border-width: 2px;"></div> 저장중...`;
+            btn.disabled = true;
+
+            const title = `RULE: ${keywords.join(', ')}`;
+            const body = JSON.stringify(responses, null, 2);
+
+            try {
+                const res = await fetch(GITHUB_API_BASE + '/issues', {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `token ${token}`,
+                        'Accept': 'application/vnd.github.v3+json',
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ title, body })
+                });
+
+                if (res.ok) {
+                    showToast("GitHub Issue에 성공적으로 규칙이 저장되었습니다! 🎉");
+                    closeModal('addRuleModal');
+                } else {
+                    const errorData = await res.json();
+                    throw new Error(errorData.message || res.statusText);
+                }
+            } catch (err) {
+                console.error(err);
+                errorEl.textContent = `GitHub 저장 실패: ${err.message}. 권한(Token)을 확인해주세요.`;
+                errorEl.classList.remove('hidden');
+            } finally {
+                btn.innerHTML = `GitHub에 저장`;
+                btn.disabled = false;
+            }
+        }
+
+        // Toast Notification
+        function showToast(message, isError = false) {
+            toast.textContent = message;
+            if (isError) {
+                toast.classList.replace('bg-[#333]', 'bg-red-500');
+            } else {
+                toast.classList.replace('bg-red-500', 'bg-[#333]');
+            }
+            
+            toast.classList.remove('opacity-0', 'translate-y-[-20px]');
+            toast.classList.add('opacity-100', 'translate-y-0');
+            
+            setTimeout(() => {
+                toast.classList.remove('opacity-100', 'translate-y-0');
+                toast.classList.add('opacity-0', 'translate-y-[-20px]');
+            }, 3000);
+        }
+
+        // Start
+        window.addEventListener('DOMContentLoaded', init);
+
+    </script>
+</body>
+</html>
